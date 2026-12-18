@@ -29,10 +29,6 @@ export async function createCheckoutService(
 ): Promise<{ url: string }> {
   const stripe = getStripe();
 
-  if (amount < 1 || amount > 1000000) {
-    throw ApiError.badRequest("Amount must be between 1 and 1,000,000");
-  }
-
   const transactionId = `txn_${randomUUID()}`;
   const currency = env.STRIPE_CURRENCY;
 
