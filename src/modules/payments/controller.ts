@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../utils/api-error.js";
 import { env } from "../../config/env.js";
 import { sendSuccess } from "../../utils/response.js";
-import { createCheckoutService, handleWebhookService, listFundingService } from "./service.js";
+import { createCheckoutService, getTotalFundingService, handleWebhookService, listFundingService } from "./service.js";
 
 export async function createCheckoutController(req: Request, res: Response): Promise<void> {
   if (!req.user) throw ApiError.unauthorized();
@@ -24,6 +24,11 @@ export async function listFundingController(req: Request, res: Response): Promis
   const limit = Number(req.query["limit"]) || 10;
   const { payments, meta } = await listFundingService(page, limit);
   sendSuccess(res, payments, 200, meta);
+}
+
+export async function totalFundingController(_req: Request, res: Response): Promise<void> {
+  const total = await getTotalFundingService();
+  sendSuccess(res, { total }, 200);
 }
 
 export async function myFundingController(req: Request, res: Response): Promise<void> {
