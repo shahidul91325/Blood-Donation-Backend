@@ -10,8 +10,9 @@ config();
  * - Empty strings are treated as "not set" so defaults apply.
  * - On failure the process exits immediately (fail fast) printing only
  *   variable names and issue codes — values are never printed.
- * - Secrets required by later phases (JWT, Stripe, Gemini, ImageBB) are
- *   optional for now; tighten them to `.min(1)` when their module lands.
+ * - Better Auth credentials (BETTER_AUTH_SECRET / BETTER_AUTH_URL) are
+ *   required since Phase 3. Secrets needed by later phases (Stripe, Gemini,
+ *   ImageBB) stay optional; tighten them to `.min(1)` when their module lands.
  */
 
 const emptyToUndefined = (value: unknown): unknown => (value === "" ? undefined : value);
@@ -26,10 +27,9 @@ const envSchema = z.object({
   MONGODB_URI: z.string().min(1, "MONGODB_URI is required"),
   DB_NAME: z.preprocess(emptyToUndefined, z.string().min(1).default("blood-donation")),
 
-  // Authentication (required from Phase 3 onwards)
-  BETTER_AUTH_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
-  BETTER_AUTH_URL: z.preprocess(emptyToUndefined, z.url().optional()),
-  JWT_SECRET: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
+  // Authentication (required since Phase 3 — Better Auth + JWT plugin)
+  BETTER_AUTH_SECRET: z.preprocess(emptyToUndefined, z.string().min(1, "BETTER_AUTH_SECRET is required")),
+  BETTER_AUTH_URL: z.preprocess(emptyToUndefined, z.url("BETTER_AUTH_URL must be a valid URL")),
 
   // Image hosting (required from the registration phase onwards)
   IMAGEBB_API_KEY: z.preprocess(emptyToUndefined, z.string().min(1).optional()),
