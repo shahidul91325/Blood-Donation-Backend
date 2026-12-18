@@ -17,7 +17,7 @@ import {
 
 function getStripe(): Stripe {
   if (!env.STRIPE_SECRET_KEY) {
-    throw new ApiError(500, "Stripe is not configured");
+    throw new ApiError(503, "Stripe payments are not configured. Set STRIPE_SECRET_KEY in .env");
   }
   return new Stripe(env.STRIPE_SECRET_KEY);
 }
@@ -32,22 +32,28 @@ export async function createCheckoutService(
   const transactionId = `txn_${randomUUID()}`;
   const currency = env.STRIPE_CURRENCY;
 
-  const session = await stripe.checkout.sessions.create({
-    line_items: [
-      {
-        price_data: {
-          currency,
-          product_data: { name: "Blood Donation Fund" },
-          unit_amount: Math.round(amount * 100),
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.create({
+      line_items: [
+        {
+          price_data: {
+            currency,
+            product_data: { name: "Blood Donation Fund" },
+            unit_amount: Math.round(amount * 100),
+          },
+          quantity: 1,
         },
-        quantity: 1,
-      },
-    ],
-    mode: "payment",
-    metadata: { transactionId, userId: user.id },
-    success_url: `${frontendUrl}/funding?success=true`,
-    cancel_url: `${frontendUrl}/funding?canceled=true`,
-  });
+      ],
+      mode: "payment",
+      metadata: { transactionId, userId: user.id },
+      success_url: `${frontendUrl}/funding?success=true`,
+      cancel_url: `${frontendUrl}/funding?canceled=true`,
+    });
+  } catch (err) {
+    logger.error("Stripe checkout session creation failed", { error: err instanceof Error ? err.message : String(err) });
+    throw new ApiError(502, "Payment service error. Please try again later.");
+  }
 
   await insertPayment({
     userId: user.id,
