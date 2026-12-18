@@ -47,7 +47,7 @@ export async function createCheckoutService(
       ],
       mode: "payment",
       metadata: { transactionId, userId: user.id },
-      success_url: `${frontendUrl}/funding?success=true`,
+      success_url: `${frontendUrl}/funding?success=true&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: `${frontendUrl}/funding?canceled=true`,
     });
   } catch (err) {
@@ -126,6 +126,29 @@ export async function listFundingService(
       pages: Math.max(1, Math.ceil(total / limit)),
     },
   };
+}
+
+export async function verifySessionService(sessionId: string): Promise<PaymentResponse | null> {
+  const stripe = getStripe();
+
+  const existing = await findPaymentByStripeSessionId(sessionId);
+  if (!existing) return null;
+  if (existing.status === "paid") return toResponse(existing);
+
+  let session: Stripe.Checkout.Session;
+  try {
+    session = await stripe.checkout.sessions.retrieve(sessionId);
+  } catch {
+    return null;
+  }
+
+  if (session.payment_status === "paid" && existing.transactionId) {
+    await updatePaymentStatus(existing.transactionId, "paid");
+    const updated = await findPaymentByStripeSessionId(sessionId);
+    return updated ? toResponse(updated) : toResponse(existing);
+  }
+
+  return toResponse(existing);
 }
 
 export async function getTotalFundingService(): Promise<number> {

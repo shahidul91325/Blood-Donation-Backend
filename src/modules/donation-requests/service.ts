@@ -177,6 +177,13 @@ export async function donateService(
   id: string,
   user: AuthUser,
 ): Promise<DonationRequestResponse> {
+  const doc = await findDonationRequestById(id);
+  if (!doc) throw ApiError.notFound("Donation request not found");
+
+  if (doc.requesterId === user.id) {
+    throw ApiError.badRequest("You cannot donate to your own blood request");
+  }
+
   const result = await donateToRequest(id, user.id, user.name, user.email);
   if (!result) {
     throw ApiError.badRequest("This request is no longer available for donation (already claimed or not pending)");

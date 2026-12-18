@@ -2,7 +2,7 @@ import type { Request, Response } from "express";
 import { ApiError } from "../../utils/api-error.js";
 import { env } from "../../config/env.js";
 import { sendSuccess } from "../../utils/response.js";
-import { createCheckoutService, getTotalFundingService, handleWebhookService, listFundingService } from "./service.js";
+import { createCheckoutService, getTotalFundingService, handleWebhookService, listFundingService, verifySessionService } from "./service.js";
 import { checkoutSchema, paginationQuerySchema } from "./validation.js";
 
 export async function createCheckoutController(req: Request, res: Response): Promise<void> {
@@ -35,4 +35,13 @@ export async function myFundingController(req: Request, res: Response): Promise<
   const { page, limit } = paginationQuerySchema.parse(req.query);
   const { payments, meta } = await listFundingService(page, limit, req.user.id);
   sendSuccess(res, payments, 200, meta);
+}
+
+export async function verifySessionController(req: Request, res: Response): Promise<void> {
+  const sessionId = (req.body as { sessionId?: string }).sessionId;
+  if (!sessionId || typeof sessionId !== "string") {
+    throw ApiError.badRequest("sessionId is required");
+  }
+  const payment = await verifySessionService(sessionId);
+  sendSuccess(res, { payment }, 200);
 }

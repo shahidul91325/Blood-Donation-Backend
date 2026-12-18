@@ -6,6 +6,7 @@ import {
   listFundingController,
   myFundingController,
   totalFundingController,
+  verifySessionController,
   webhookController,
 } from "./controller.js";
 
@@ -13,6 +14,7 @@ export const paymentsRouter = Router();
 
 paymentsRouter.post("/webhook", webhookController);
 paymentsRouter.post("/checkout", requireAuth, requireActive, createCheckoutController);
+paymentsRouter.post("/verify-session", verifySessionController);
 paymentsRouter.get("/total", totalFundingController);
-paymentsRouter.get("/", requireAuth, listFundingController);
+paymentsRouter.get("/", listFundingController);
 paymentsRouter.get("/me", requireAuth, myFundingController);
