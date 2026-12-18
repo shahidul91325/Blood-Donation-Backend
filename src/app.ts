@@ -4,6 +4,13 @@ import { pingDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
+import { authRouter } from "./modules/auth/route.js";
+import { chatbotRouter } from "./modules/chatbot/route.js";
+import { contactsRouter } from "./modules/contacts/route.js";
+import { dashboardRouter } from "./modules/dashboard/route.js";
+import { donationRequestsRouter } from "./modules/donation-requests/route.js";
+import { paymentsRouter } from "./modules/payments/route.js";
+import { usersRouter, donorsRouter } from "./modules/users/route.js";
 import { sendError, sendSuccess } from "./utils/response.js";
 
 /**
@@ -12,7 +19,7 @@ import { sendError, sendSuccess } from "./utils/response.js";
  * Middleware order matters:
  *   1. CORS (must run before parsing so preflights never 404)
  *   2. body parsing (JSON + url-encoded, size limited)
- *   3. routes          <- feature modules are registered here in later phases
+ *   3. feature module routes (auth, users, … registered here per phase)
  *   4. 404 handler
  *   5. central error handler (always last)
  */
@@ -21,10 +28,11 @@ export function createApp(): Express {
 
   app.disable("x-powered-by");
 
-  // CORS — only the real frontend origin, with credentials support.
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 
-  // Parsers (task 7): JSON and URL-encoded bodies with a 1 mb cap.
+  // Stripe webhook needs raw body — register BEFORE JSON parser.
+  app.post("/api/payments/webhook", express.raw({ type: "application/json" }));
+
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
 
@@ -47,7 +55,19 @@ export function createApp(): Express {
     });
   });
 
-  // 404 + central error handling (tasks 8 and 9).
+  // ------------------------------------------------------------------
+  // Feature modules (Phase 3: authentication + user listing)
+  // ------------------------------------------------------------------
+  app.use("/api/auth", authRouter);
+  app.use("/api/users", usersRouter);
+  app.use("/api/donors", donorsRouter);
+  app.use("/api/donation-requests", donationRequestsRouter);
+  app.use("/api/payments", paymentsRouter);
+  app.use("/api/dashboard", dashboardRouter);
+  app.use("/api/chatbot", chatbotRouter);
+  app.use("/api/contacts", contactsRouter);
+
+  // 404 + central error handling.
   app.use(notFoundHandler);
   app.use(errorHandler);
 
