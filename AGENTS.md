@@ -1,6 +1,6 @@
 # AGENTS.md — Blood Donation Application (Backend)
 
-> Produced from a full repository audit on 2026-12-18. Every claim below is backed by inspected files. The single most important fact: **this repository currently contains no source code** — only configuration and installed dependencies. Anything described as "target architecture" or "planned" does not exist yet and must not be documented as working.
+> Produced from a full repository audit on 2026-12-18 and updated after each phase. Every claim below is backed by inspected files. **Phase 2 (backend foundation) is implemented and verified:** `src/` exists with config, middlewares, utils, `app.ts`, `server.ts`, working scripts, and a live `/api/health` endpoint. **Feature modules (auth, users, donors, donation-requests, payments, chatbot) do not exist yet** — never document them as working.
 
 ---
 
@@ -9,7 +9,7 @@
 **Project name:** Blood Donation Application — Backend
 **Purpose:** REST API for the Blood Donation Application: user registration/authentication with roles, donor search, donation request lifecycle management, funding via Stripe, and an AI chatbot that answers basic blood-donation questions.
 
-**Current state:** Scaffold only. `node_modules/` is installed and `.env.example` exists, but there is **no `src/` directory, no server entry point, no routes, no controllers, no database code, and no scripts other than the default `test` placeholder**. `npx tsc --noEmit` fails with `TS18003: No inputs were found`.
+**Current state (after Phase 2):** production-ready **foundation** — `src/` with Zod-validated environment config, reusable MongoDB connection, Express 5 app factory, central error handling, 404 handling, `/api/health`, structured safe logger, graceful shutdown, and runnable npm scripts. Verified: `type-check` ✅, `build` ✅, `dev` ✅, health 200 with `database: connected` ✅, graceful SIGTERM shutdown ✅. **No feature modules exist yet** (auth, users, donors, donation-requests, payments, chatbot are all pending from Phase 3 onwards). `npx tsc --noEmit` passes (it previously failed with `TS18003`).
 
 **Companion repository:** `../blood-donation-frontend` (Next.js 16 App Router). See its `AGENTS.md` for the frontend contract and the workspace-level `AGENTS.md` for the shared overview.
 
@@ -41,21 +41,35 @@ Type packages installed: `@types/express` 5.x, `@types/cors`, `@types/jsonwebtok
 
 ```
 blood-donation-backend/
-├── AGENTS.md            # this file (does not exist yet → being created by this audit)
-├── package.json         # deps installed; scripts: only "test" (placeholder that exits 1)
+├── AGENTS.md
+├── package.json         # scripts: dev / build / start / type-check (+ default test placeholder)
 ├── package-lock.json
-├── tsconfig.json        # strict TS, module nodenext; rootDir/outDir commented out; no include/exclude
-├── .env.example         # template — STILL CONTAINS SSLCOMMERZ_* KEYS (must be replaced with Stripe)
+├── tsconfig.json        # strict TS, module nodenext, rootDir=src, outDir=dist, include=[src], types=[node]
+├── .env.example         # template — Stripe vars (SSLCOMMERZ_* removed in Phase 2)
 ├── .env                 # local secrets (gitignored — never commit; do not read into docs)
 ├── .gitignore           # ignores .env, node_modules, dist, logs
-└── node_modules/        # installed and consistent with package.json
+├── node_modules/        # installed and consistent with package.json
+├── src/                 # ← all source code (Phase 2)
+│   ├── config/
+│   │   ├── env.ts           # Zod-validated environment, fail-fast, never prints values
+│   │   └── database.ts      # reusable MongoDB connection (connect/get/ping/close)
+│   ├── middlewares/
+│   │   ├── not-found.ts     # 404 handler (forwards ApiError)
+│   │   └── error-handler.ts # centralised: ApiError / ZodError / body-parser / unknown → 500
+│   ├── utils/
+│   │   ├── response.ts      # sendSuccess / sendError / PaginationMeta
+│   │   ├── api-error.ts     # ApiError + badRequest/unauthorized/forbidden/notFound
+│   │   └── logger.ts        # structured JSON logger with sensitive-key redaction
+│   ├── app.ts               # createApp(): CORS → parsers → /api/health → 404 → error handler
+│   └── server.ts            # bootstrap: db connect → listen → graceful shutdown + process handlers
+└── dist/                  # build output (gitignored)
 ```
 
-**There is no** `src/`, `dist/`, `server.ts`, `app.ts`, `routes/`, `controllers/`, `models/`, `middleware/`, tests, Docker/CI files, or README. Do not reference any of them as existing.
+**Not present yet (arrive with feature phases):** `src/modules/**` (auth, users, donors, donation-requests, payments, chatbot, dashboard), `src/types/`, `src/constants/`. Do not reference them as existing.
 
-## 4. Modular Architecture (target pattern — not yet built)
+## 4. Modular Architecture (foundation built in Phase 2 — feature modules pending)
 
-All future backend code **must** follow this feature-based modular layout:
+All backend feature code **must** follow this feature-based modular layout. Phase 2 built only the shared foundation layers (`config/`, `middlewares/`, `utils/`, `app.ts`, `server.ts`); every `modules/*` entry below is still unwritten:
 
 ```
 backend/
@@ -133,16 +147,21 @@ This is the **target principle**, not permission to create empty duplicate files
 
 ## 9. API Endpoint Inventory
 
-**Actual: none.** No server file exists, therefore there are zero implemented endpoints, zero controllers, and zero tests. Any endpoint list in other documents is aspirational and must be re-derived from code once `src/` exists.
+**Implemented (verified 2026-12-18):**
 
-## 10. Request/Response Conventions (to be established)
+| Method | Path | Access | Response | File |
+|---|---|---|---|---|
+| GET | `/api/health` | public | `200` `{ success:true, data:{ status:"ok", database:"connected", uptimeSeconds, timestamp } }`; `503` `{ success:false, message:"Database unavailable" }` when the DB ping fails | `src/app.ts` |
 
-No verified request/response structures exist yet. Recommended and to be applied consistently when the first module is written:
+Everything else is **Not Implemented** — no auth, users, donors, donation-requests, payments, chatbot, or contact endpoints exist. Any other endpoint list in this document is a plan (§23), not fact.
 
-- Success: `{ "success": true, "data": … }`; errors: `{ "success": false, "message": …, "errors"?: … }`.
-- HTTP status codes: 200/201 success, 400 validation, 401 unauthenticated, 403 forbidden/blocked, 404 not found, 500 unexpected.
-- Pagination: `page`, `limit`, return `meta: { total, page, pages }`.
-- Document every endpoint here once implemented.
+## 10. Request/Response Conventions (established in Phase 2)
+
+Implemented in `src/utils/response.ts` and used by every handler — the frontend must match exactly:
+
+- Success: `{ "success": true, "data": …, "meta"?: { total, page, limit, pages } }` via `sendSuccess(res, data, statusCode?, meta?)`.
+- Errors: `{ "success": false, "message": …, "errors"?: { field: [messages] } }` via `sendError(res, message, statusCode?, errors?)`.
+- HTTP status codes: 200/201 success, 400 validation/bad JSON, 401 unauthenticated, 403 forbidden/blocked, 404 not found, 500 unexpected (generic message only — details go to logs), 503 health degraded.
 
 ## 11. Validation and Error-Handling Strategy
 
@@ -200,38 +219,30 @@ From `.env.example` (template only — values are empty placeholders):
 | `BETTER_AUTH_SECRET` | Better Auth secret | declared |
 | `BETTER_AUTH_URL` | Better Auth base URL | declared |
 | `JWT_SECRET` | JWT signing secret | declared |
-| `IMAGEBB_API_KEY` | Avatar uploads | declared |
-| `SSLCOMMERZ_STORE_ID` / `SSLCOMMERZ_STORE_PASSWORD` / `SSLCOMMERZ_IS_LIVE` | **Obsolete — remove** | declared but must be deleted |
-| `GEMINI_API_KEY` | Chatbot | declared |
-| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CURRENCY` | Stripe payments | **missing — add when payments are implemented** |
+| `IMAGEBB_API_KEY` | Avatar uploads | declared (optional until registration phase) |
+| `GEMINI_API_KEY` | Chatbot | declared (optional until chatbot phase) |
+| `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Stripe payments | declared in `.env.example` (empty — required from the funding phase) |
+| `STRIPE_CURRENCY` | Stripe currency | declared, defaults to `bdt` |
 
-⚠️ **Action item:** `.env.example` (and the local `.env`) still contain `SSLCOMMERZ_*` keys. Replace them with the Stripe variables. Never commit `.env` (`.gitignore` already excludes `.env`, `.env.*`, and re-includes `.env.example`). Never paste real secrets into this file or any documentation.
+✅ **Resolved in Phase 2:** `SSLCOMMERZ_*` variables were **removed** from `.env.example` and from the local `.env`; the Stripe variables were added in their place. Environment values are validated at boot by `src/config/env.ts` (Zod) — invalid/missing required keys abort startup printing **only variable names and issue codes, never values**. Never commit `.env` (`.gitignore` already excludes `.env`, `.env.*`, and re-includes `.env.example`), and never paste real secrets into any documentation.
 
 ## 15. Development and Production Commands
 
-**Actual `package.json` scripts:**
-
-```json
-"scripts": { "test": "echo \"Error: no test specified\" && exit 1" }
-```
-
-There are **no** `dev`, `build`, `start`, `typecheck`, or `lint` scripts. Recommended to add once `src/` exists:
+**`package.json` scripts (implemented in Phase 2):**
 
 ```bash
-npm run dev        # tsx watch src/server.ts
-npm run build      # tsc -p tsconfig.json (requires enabling rootDir/outDir)
-npm run start      # node dist/server.js
-npm run typecheck  # tsc --noEmit
-npm run lint       # eslint  (an ESLint config file must be created first)
+npm run dev         # tsx watch src/server.ts (hot reload)
+npm run build       # tsc -p tsconfig.json → dist/
+npm run start       # node dist/server.js (production)
+npm run type-check  # tsc --noEmit
+npm test            # placeholder — still the create-default failing stub (no test framework yet)
 ```
 
-Current ad-hoc verification commands (both run today):
+**Verified 2026-12-18 (Phase 2):** `type-check` exit 0 · `build` exit 0 (`dist/` tree with `.js` + `.d.ts`) · `dev` starts, connects MongoDB, serves `GET /api/health` → 200 · `start` (production `dist/`) serves health → 200 · graceful `SIGTERM` → *Shutdown initiated → MongoDB connection closed → Shutdown complete* · env fail-fast exits 1 with key names only.
 
-```bash
-npx tsc --noEmit   # → error TS18003: No inputs were found (no source files)
-```
+**`tsconfig.json` (updated in Phase 2):** `rootDir: ./src`, `outDir: ./dist`, `include: ["src"]`, `types: ["node"]` added; strict flags preserved (`strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`). With `module: nodenext` + ESM, **relative imports must carry the `.js` extension** (e.g. `import { env } from "./config/env.js"`).
 
-**Note on `tsconfig.json`:** `rootDir`/`outDir` are commented out, `"types": []` (Node globals are not auto-included — `@types/node` will need `"types": ["node"]` or removal of that line when real code is written), and there is no `include`, so it currently globs `**/*`. Adjust deliberately when the `src/` layout is created, keeping `strict`, `verbatimModuleSyntax`, `noUncheckedIndexedAccess`, and `exactOptionalPropertyTypes` enabled.
+**Note:** `eslint` is installed but has **no config file** and no `lint` script — do not add `lint` until a config exists (requires `@typescript-eslint` packages that are not installed; add only if/when linting is required).
 
 ## 16. Deployment Instructions
 
@@ -249,29 +260,38 @@ Not yet deployable — there is no server to run. When deploying, the production
 | Feature / requirement | Status |
 |---|---|
 | Dependency installation (Express, MongoDB, Stripe, Zod, Better Auth, Gemini, …) | **Implemented** |
-| `.env.example` template | **Partially Implemented** (still SSLCommerz-based) |
-| TypeScript configuration | **Partially Implemented** (defaults; no `include`/`rootDir`; type-check reports no inputs) |
-| Server entry point / Express app | **Not Implemented** |
-| Database connection | **Not Implemented** |
-| User registration & login | **Not Implemented** |
-| JWT verification of private APIs | **Not Implemented** |
-| Role-based authorization (admin/donor/volunteer) | **Not Implemented** |
-| Block/unblock user enforcement | **Not Implemented** |
-| Profile update (email immutable) | **Not Implemented** |
-| Donor search | **Not Implemented** |
-| Donation request CRUD + status transitions | **Not Implemented** |
-| Volunteer restricted permissions | **Not Implemented** |
-| Admin dashboard statistics | **Not Implemented** |
-| Stripe checkout + webhook + funding history/stats | **Not Implemented** (SDK installed only) |
-| SSLCommerz removal | **Pending** (env templates only; no code uses it) |
-| ImageBB avatar upload | **Not Implemented** |
-| Gemini chatbot | **Not Implemented** |
+| `.env.example` template | **Implemented** (Stripe vars present, SSLCommerz removed — Phase 2) |
+| Environment validation with Zod (fail-fast, safe messages) | **Implemented** (`src/config/env.ts`) |
+| TypeScript configuration | **Implemented** (`rootDir`/`outDir`/`include`/`types=[node]`; `type-check` passes) |
+| Package scripts (`dev`/`build`/`start`/`type-check`) | **Implemented** |
+| Reusable MongoDB connection | **Implemented** (`src/config/database.ts`; ping verified) |
+| Express app + server entry points | **Implemented** (`src/app.ts`, `src/server.ts`) |
+| CORS for the real frontend origin | **Implemented** (`origin: FRONTEND_URL`, credentials on; preflight verified 204) |
+| JSON + URL-encoded parsing (1 mb limit) | **Implemented** |
+| Centralised error handling (ApiError / ZodError / parser / unknown) | **Implemented** (`src/middlewares/error-handler.ts`) |
+| 404 handling | **Implemented** (`src/middlewares/not-found.ts`; envelope verified) |
+| Health-check endpoint `GET /api/health` | **Implemented** (200 with DB ping; 503 when DB down) |
+| Reusable API response format | **Implemented** (`src/utils/response.ts`) |
+| Safe structured logging (redaction) | **Implemented** (`src/utils/logger.ts`; never logs the Mongo URI) |
+| Graceful shutdown (SIGINT/SIGTERM + 10 s force-exit guard) | **Implemented** (verified in dev and production) |
+| User registration & login | **Not Implemented** (Phase 3) |
+| JWT verification of private APIs | **Not Implemented** (Phase 3) |
+| Role-based authorization (admin/donor/volunteer) | **Not Implemented** (Phase 3) |
+| Block/unblock user enforcement | **Not Implemented** (Phase 3) |
+| Profile update (email immutable) | **Not Implemented** (Phase 3) |
+| Donor search | **Not Implemented** (Phase 7) |
+| Donation request CRUD + status transitions | **Not Implemented** (Phase 5) |
+| Volunteer restricted permissions | **Not Implemented** (Phase 6) |
+| Admin/volunteer dashboard statistics | **Not Implemented** (Phase 6) |
+| Stripe checkout + webhook + funding history/stats | **Not Implemented** (Phase 8; SDK installed only) |
+| ImageBB avatar upload | **Not Implemented** (registration phase) |
+| Gemini chatbot | **Not Implemented** (Phase 9) |
 | Contact form persistence | **Not Implemented** |
-| CORS configuration | **Not Implemented** |
-| Error handling middleware | **Not Implemented** |
-| Tests | **Not Implemented** |
-| ESLint config | **Not Implemented** |
-| 12+ meaningful backend commits | **Not Implemented** (repo initialized: 1 baseline commit `1d8a44a first commit`) |
+| Request rate limiting / security headers (`helmet`) | **Not Implemented** (hardening — add before deployment) |
+| Tests | **Not Implemented** (no framework installed; `npm test` is the default failing stub) |
+| ESLint config | **Not Implemented** (eslint installed, no config file) |
+| README | **Not Implemented** |
+| 12+ meaningful backend commits | **Not Implemented** (3 after Phase 2: `first commit`, Phase 1 docs, Phase 2 foundation) |
 
 ## 18. Assignment Requirement Traceability (full project table)
 
@@ -300,9 +320,9 @@ Source: the Blood Donation Application assignment text supplied with this task. 
 | 19 | Input validation (both sides) | Zod validation on backend; form validation + confirm_password match on frontend | `react-hook-form`/`zod` not installed | `zod@4.6.7` installed, unused | Not Implemented |
 | 20 | Design quality (light/dark, responsive, consistent) | Modern healthcare look, consistent headings/spacing/cards, themes, animations, mobile→desktop | `app/globals.css` tokens exist; no theme toggle, no animations | n/a | Partially Implemented |
 | 21 | Loading / empty / error / success states | Skeletons, empty states, toast feedback on every data view | none exist | n/a | Not Implemented |
-| 22 | Environment configuration | Frontend config via env vars; MongoDB credentials via env; no secrets in code | no `.env*` file, no `NEXT_PUBLIC_*` usage | `.env.example` exists (still SSLCommerz-based), `.env` gitignored | Partially Implemented — backend template exists (wrong payment vars), frontend none |
+| 22 | Environment configuration | Frontend config via env vars; MongoDB credentials via env; no secrets in code | no `.env*` file, no `NEXT_PUBLIC_*` usage | `.env.example` (Stripe vars, SSLCommerz removed) + Zod validation in `src/config/env.ts` (Phase 2) | Partially Implemented — backend done; frontend env wiring pending |
 | 23 | README (both repos) | Name, purpose, live URL, key features, npm packages | `README.md` = create-next-app default | no README | Not Implemented |
-| 24 | Commit history | ≥20 meaningful frontend commits, ≥12 backend commits, descriptive messages | 1 commit (`first commit`) | 1 commit (`first commit`) | Not Implemented |
+| 24 | Commit history | ≥20 meaningful frontend commits, ≥12 backend commits, descriptive messages | 3 commits (first, Phase 1 docs, Phase 2 docs) | 3 commits (first, Phase 1 docs, Phase 2 foundation) | Not Implemented (below minimums) |
 | 25 | Production deployment | Live link works, no CORS/404/504, no errors on reload from any route | not deployed (no live URL supplied) | not deployable (no server) | Needs Verification |
 | 26 | District / upazila data | Bangladesh districts & upazilas from github.com/nuhil/bangladesh-geocode | not present | not present | Not Implemented |
 
@@ -310,31 +330,32 @@ Source: the Blood Donation Application assignment text supplied with this task. 
 
 ## 19. Known Issues and Pending Tasks
 
-1. **Zero source code** — the entire backend must be built from scratch following §4.
-2. **Commit history is at 1/12** — the repo now has `.git` (remote `origin` → `github.com/shahidul91325/Blood-Donation-Backend`) with a single `first commit` containing only `.env.example`, `.gitignore`, `package.json`, `package-lock.json`, `tsconfig.json`. `.env` is verified **untracked** (correct). The assignment requires ≥12 meaningful, descriptively-messaged commits; commit incrementally with every phase and never commit broken work.
-3. **`package.json` has no runnable scripts** (`dev`/`build`/`start`/`typecheck`/`lint`) and `"test"` is the create-default failing placeholder.
-4. **`.env.example` still carries SSLCommerz variables** → replace with `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, `STRIPE_CURRENCY`; verify the local `.env` matches (never commit it).
-5. **`tsconfig.json` needs a real `include`/`rootDir`/`outDir`** once `src/` exists; `"types": []` currently excludes Node type globals.
-6. **No ESLint config** despite `eslint` being installed.
-7. **No README** for this repository.
-8. **No health check, no error handler, no CORS setup, no rate limiting/hardening.**
-9. **No tests and no test framework installed.**
-10. **Assignment delivery items pending:** production deployment, working CORS, no 404/504, admin credentials for submission.
+1. **All feature modules are still pending** — auth, users, donors, donation-requests, payments, chatbot, dashboard (Phases 3–9). Only the foundation in §4 exists.
+2. **Commit history is at 3/12 after Phase 2** (`first commit`, Phase 1 docs, Phase 2 foundation). The assignment requires ≥12 meaningful, descriptively-messaged commits; commit incrementally with every phase and never commit broken work. `.env` must stay untracked forever.
+3. **`npm test` is still the create-default failing stub** — no test framework is installed; add one (e.g. Vitest + supertest) when writing the first real tests.
+4. **`JWT_SECRET` is empty** in the local `.env` — required (and validated) once Phase 3 auth lands.
+5. **No ESLint config** despite `eslint` being installed (no `lint` script either — see §15).
+6. **No README** for this repository.
+7. **Security hardening still missing:** rate limiting on login, security headers (`helmet`), access logging, and request-size tuning beyond the 1 mb body cap. Health check, CORS, and the central error handler are done.
+8. **No tests and no test framework installed.**
+9. **Assignment delivery items pending:** production deployment, live URL, no CORS/404/504 in production, admin credentials for submission, README.
 
 ## 20. Testing Instructions
 
-No test framework is installed and there is nothing to test yet. Verification workflow for current and future work:
+No test framework is installed yet (`npm test` is the default failing stub). Verification actually performed for Phase 2 (repeat after any foundation change):
 
-1. `npx tsc --noEmit` — currently fails with `TS18003: No inputs were found`; must pass once `src/` exists.
-2. `npm run lint` — will fail until an ESLint config is created.
-3. After the server exists: start it locally, `curl` a health endpoint, and confirm:
-   - unauthenticated request to a protected route → `401`;
-   - donor role hitting an admin route → `403`;
-   - blocked user creating a donation request → rejected;
-   - invalid body → `400` with field errors;
-   - CORS preflight from the frontend origin succeeds (no 404 on `OPTIONS`);
-   - Stripe test payment via CLI/webhook: `stripe listen --forward-to localhost:<port>/api/payments/webhook`, confirm the payment record flips to paid exactly once (repeat the event → no double processing).
-4. Add a test framework (e.g. Vitest + supertest) only when writing the first tests; do not add dependencies speculatively.
+1. `npm run type-check` → exit 0 (no errors).
+2. `npm run build` → exit 0; `dist/` contains `.js` + `.d.ts` for every source file.
+3. `npm run dev` → logs `MongoDB connected` + `Server started`; then:
+   - `curl localhost:5000/api/health` → `200` with `"database":"connected"`;
+   - `curl localhost:5000/does-not-exist` → `404` with the error envelope;
+   - `curl -X POST -H 'Content-Type: application/json' -d '{bad' …` → `400 "Invalid JSON payload"`;
+   - `curl -X OPTIONS -H 'Origin: http://localhost:3000' …` → `204` with `Access-Control-Allow-Origin` + `Access-Control-Allow-Credentials: true`.
+4. `SIGTERM` the process → logs `Shutdown initiated` → `MongoDB connection closed` → `Shutdown complete`, port released.
+5. `MONGODB_URI="" npm run dev` → exits 1 printing only `MONGODB_URI:too_small` (no values leaked).
+6. `npm run start` (production `dist/`) → health `200`, 404 works, graceful shutdown works.
+
+When feature modules arrive, add: unauthenticated request to a protected route → `401`; donor role hitting an admin route → `403`; blocked user creating a donation request → rejected; invalid body → `400` with field errors; Stripe CLI webhook replay → payment updated exactly once. Then introduce a real test framework rather than curl scripts.
 
 ## 21. Coding Standards
 
@@ -351,6 +372,8 @@ No test framework is installed and there is nothing to test yet. Verification wo
 ---
 
 ## 22. Phase 1 Audit Findings (2026-12-18)
+
+> **Phase 2 updates to this snapshot:** resolved — "no runnable scripts", "tsconfig include/rootDir/outDir/types", "SSLCommerz variables in `.env.example`/`.env`", "no source code" (foundation now exists, see §17/§25), "no health check / error handler / CORS". Still open — no ESLint config, no tests, no rate limiting/`helmet`, no webhook verification.
 
 ### 22.1 Existing functionality (verified working)
 - Nothing runnable: no server, no scripts, no source. What exists and is correct: installed dependencies consistent with `package.json`, strict `tsconfig.json`, `.gitignore` that excludes `.env`, `.env.example` template.
@@ -376,9 +399,9 @@ No endpoint exists on either side (frontend has zero API calls), so there is **n
 - No health endpoint, no graceful shutdown, no request logging strategy.
 - Secrets handling is correct today (`.env` gitignored and untracked) but must stay that way; SSLCommerz vars must be purged from templates.
 
-## 23. Proposed API Contract (not implemented — agree before Phase 2)
+## 23. Proposed API Contract (plan — implement module by module in Phases 3–9)
 
-> This is a **plan**, not an existing API. Nothing below has been built. Adjust here and in the frontend AGENTS.md §21.3 together if requirements change.
+> This is a **plan**, not an existing API. Only `GET /api/health` exists today (§9). Nothing else below has been built. Adjust here and in the frontend AGENTS.md §21.3 together if requirements change; the response envelope in §10 is already implemented and must be used.
 
 - **Base path:** `/api`. Auth: Better Auth session cookie for the app + JWT bearer verification for protected APIs (assignment requires JWT). CORS: single origin `FRONTEND_URL`, credentials enabled.
 - **Envelope:** success `{ "success": true, "data": … }`; error `{ "success": false, "message": string, "errors"?: Record<string,string[]> }`. HTTP: 200/201, 400 validation, 401 unauthenticated, 403 forbidden/blocked, 404, 500.
@@ -419,7 +442,7 @@ Order is deliberate; do not start a phase before the previous one is verified (c
 | Phase | Scope | Key outputs |
 |---|---|---|
 | **1** | Audit & architecture documentation (this phase) | Both AGENTS.md updated, traceability table, API contract, roadmap — **done** |
-| **2** | Backend foundation | `src/` modular skeleton, config + env validation, Mongo connection, `app.ts`/`server.ts`, CORS, central error handler, Zod helper, `/api/health`, npm scripts, ESLint config, `.env.example` → Stripe vars |
+| **2** | Backend foundation | `src/` modular skeleton, config + env validation, Mongo connection, `app.ts`/`server.ts`, CORS, central error handler, Zod helper, `/api/health`, npm scripts, ESLint config, `.env.example` → Stripe vars — **done (Phase 2, minus ESLint config which needs new dependencies)** |
 | **3** | Auth & users | Better Auth + JWT, register/login/me, roles/status, block guard, profile update (email immutable), admin bootstrap via DB |
 | **4** | Frontend foundation | Design system, theme toggle, API client + shared types, auth-aware navbar, dashboard sidebar, register/login, reload-safe private routes |
 | **5** | Donation requests | Module (CRUD, status transitions, volunteer rules, pagination/filter) + donor dashboard + public list/details + donate modal |
@@ -430,6 +453,32 @@ Order is deliberate; do not start a phase before the previous one is verified (c
 | **10** | Polish & delivery | States/animations, READMEs, optional extras, deployment, commit audit (≥20/≥12), acceptance pass |
 
 **Phase exit checklist (every phase):** type-check (and lint/tests once configured) → update AGENTS.md status tables → `git status` → `git diff` → stage only relevant files (never `.env`, `node_modules`, `dist`) → conventional commit → verify `git log -1 --oneline` + `git status` → report changed files, check results, commit hashes, remaining issues. **Never push unless explicitly asked.**
+
+## 25. Phase 2 — Backend Foundation (2026-12-18)
+
+**Implemented (all verified):**
+
+| Area | File(s) |
+|---|---|
+| ES modules + NodeNext (`rootDir`/`outDir`/`include`/`types`) | `tsconfig.json` |
+| Scripts: `dev` / `build` / `start` / `type-check` | `package.json` |
+| Zod env validation, fail-fast, values never printed | `src/config/env.ts` |
+| Reusable MongoDB connection (connect / get / ping / close) | `src/config/database.ts` |
+| Express app factory: CORS → JSON + urlencoded (1 mb) → routes → 404 → error handler | `src/app.ts` |
+| Server bootstrap + graceful shutdown (SIGINT/SIGTERM, 10 s force-exit guard) + unhandled rejection/exception handlers | `src/server.ts` |
+| Central error handler (ApiError, ZodError → 400 field errors, body-parser → 400, unknown → generic 500) | `src/middlewares/error-handler.ts` |
+| 404 handler | `src/middlewares/not-found.ts` |
+| Response envelope (`sendSuccess` / `sendError` / `PaginationMeta`) | `src/utils/response.ts` |
+| `ApiError` + factories | `src/utils/api-error.ts` |
+| Structured JSON logger with sensitive-key redaction | `src/utils/logger.ts` |
+| `GET /api/health` (200 + DB ping, 503 when DB down) | `src/app.ts` |
+| `.env.example`: SSLCommerz removed, Stripe added; local `.env` updated the same way (never committed) | `.env.example`, `.env` |
+
+**Verification results:** `type-check` ✅ · `build` ✅ · `dev` ✅ · health `200 {"database":"connected"}` ✅ · 404 envelope ✅ · invalid JSON `400` ✅ · CORS preflight `204` with correct origin/credentials ✅ · graceful `SIGTERM` shutdown ✅ (dev + production) · env fail-fast exit 1 with key names only ✅ · direct Mongo ping 905 ms ✅.
+
+**Deliberately NOT done (no business features):** no modules, routes for business entities, validations for entities, types/constants folders, ESLint config (needs new deps), tests (needs framework), rate limiting/helmet.
+
+**Commit:** `chore: configure backend modular foundation` (see `git log`).
 
 ## Instructions for Future AI Agents
 
