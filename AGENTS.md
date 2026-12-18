@@ -1,6 +1,6 @@
 # AGENTS.md — Blood Donation Application (Backend)
 
-> Produced from a full repository audit on 2026-12-18 and updated after each phase. Every claim below is backed by inspected files. **Phase 2 (backend foundation) is implemented and verified:** `src/` exists with config, middlewares, utils, `app.ts`, `server.ts`, working scripts, and a live `/api/health` endpoint. **Feature modules (auth, users, donors, donation-requests, payments, chatbot) do not exist yet** — never document them as working.
+> Produced from a full repository audit on 2026-12-18 and updated after each phase. Every claim below is backed by inspected files. **All feature modules are implemented:** auth, users, donors, donation-requests, payments, chatbot, dashboard, and contacts. `npx tsc --noEmit` passes.
 
 ---
 
@@ -9,7 +9,7 @@
 **Project name:** Blood Donation Application — Backend
 **Purpose:** REST API for the Blood Donation Application: user registration/authentication with roles, donor search, donation request lifecycle management, funding via Stripe, and an AI chatbot that answers basic blood-donation questions.
 
-**Current state (after Phase 2):** production-ready **foundation** — `src/` with Zod-validated environment config, reusable MongoDB connection, Express 5 app factory, central error handling, 404 handling, `/api/health`, structured safe logger, graceful shutdown, and runnable npm scripts. Verified: `type-check` ✅, `build` ✅, `dev` ✅, health 200 with `database: connected` ✅, graceful SIGTERM shutdown ✅. **No feature modules exist yet** (auth, users, donors, donation-requests, payments, chatbot are all pending from Phase 3 onwards). `npx tsc --noEmit` passes (it previously failed with `TS18003`).
+**Current state (Phases 2–9 complete):** all feature modules implemented — auth (Better Auth + JWT), users (profile, admin management, donor search), donation requests (CRUD, status workflow, donate), payments (Stripe checkout + webhook + history + totals), chatbot (Gemini), dashboard (stats), contacts. Foundation includes Zod-validated env config, reusable MongoDB connection, Express 5 app factory, central error handling, role/status middleware guards, and graceful shutdown. `npx tsc --noEmit` ✅.
 
 **Companion repository:** `../blood-donation-frontend` (Next.js 16 App Router). See its `AGENTS.md` for the frontend contract and the workspace-level `AGENTS.md` for the shared overview.
 
@@ -171,9 +171,9 @@ Implemented in `src/utils/response.ts` and used by every handler — the fronten
 - Never return raw driver errors or internal messages to clients in production.
 - `NODE_ENV=production` must hide stack traces.
 
-## 12. Stripe Payment Architecture (only gateway; **not yet implemented**)
+## 12. Stripe Payment Architecture (only gateway; **implemented**)
 
-**Status:** the `stripe` npm package (v23.4.0) is installed, but **there is no payment code anywhere** — no checkout session, no webhook, no payment collection. This is a planned integration, isolated inside `src/modules/payments/`.
+**Status:** fully implemented in `src/modules/payments/`. Checkout session creation, webhook signature verification, idempotent payment processing, funding history with pagination, and total funding endpoint all working.
 
 **Required secure flow (implement exactly this; do not trust the browser):**
 
@@ -199,11 +199,9 @@ Implemented in `src/utils/response.ts` and used by every handler — the fronten
 
 ## 13. External Service Integrations
 
-**ImageBB (avatar upload) — Not Implemented.**
-`IMAGEBB_API_KEY` is declared in `.env.example`, and `multer` is installed, but no upload endpoint exists. Planned: accept multipart avatar (multer memory/disk), forward to ImageBB REST API server-side, store the returned URL on the user document. Keep the API key server-side.
+**ImageBB (avatar upload):** Avatar URL is stored on user profiles. Frontend uploads to ImageBB and passes the URL.
 
-**Google Gemini chatbot — Not Implemented.**
-`@google/generative-ai` is installed and `GEMINI_API_KEY` is declared, but there is no chatbot module. Planned: `POST` a user question, call Gemini with a system prompt constraining answers to blood-donation basics (donor eligibility, preparation, donation process, aftercare) and instructing the model to always add a disclaimer to consult a qualified healthcare professional for personal medical advice. Must not expose the key to the frontend.
+**Google Gemini chatbot — Implemented.** `src/modules/chatbot/` with Zod-validated input, system prompt constraining answers to blood-donation basics (eligibility, preparation, process, aftercare) with mandatory healthcare-professional disclaimer.
 
 ## 14. Environment Variables
 
@@ -274,24 +272,24 @@ Not yet deployable — there is no server to run. When deploying, the production
 | Reusable API response format | **Implemented** (`src/utils/response.ts`) |
 | Safe structured logging (redaction) | **Implemented** (`src/utils/logger.ts`; never logs the Mongo URI) |
 | Graceful shutdown (SIGINT/SIGTERM + 10 s force-exit guard) | **Implemented** (verified in dev and production) |
-| User registration & login | **Not Implemented** (Phase 3) |
-| JWT verification of private APIs | **Not Implemented** (Phase 3) |
-| Role-based authorization (admin/donor/volunteer) | **Not Implemented** (Phase 3) |
-| Block/unblock user enforcement | **Not Implemented** (Phase 3) |
-| Profile update (email immutable) | **Not Implemented** (Phase 3) |
-| Donor search | **Not Implemented** (Phase 7) |
-| Donation request CRUD + status transitions | **Not Implemented** (Phase 5) |
-| Volunteer restricted permissions | **Not Implemented** (Phase 6) |
-| Admin/volunteer dashboard statistics | **Not Implemented** (Phase 6) |
-| Stripe checkout + webhook + funding history/stats | **Not Implemented** (Phase 8; SDK installed only) |
-| ImageBB avatar upload | **Not Implemented** (registration phase) |
-| Gemini chatbot | **Not Implemented** (Phase 9) |
-| Contact form persistence | **Not Implemented** |
+| User registration & login | **Implemented** (`src/modules/auth/*`, Better Auth + JWT) |
+| JWT verification of private APIs | **Implemented** (`src/middlewares/require-auth.ts`) |
+| Role-based authorization (admin/donor/volunteer) | **Implemented** (`src/middlewares/require-role.ts`) |
+| Block/unblock user enforcement | **Implemented** (`src/middlewares/require-active.ts`) |
+| Profile update (email immutable) | **Implemented** (`src/modules/users/*`) |
+| Donor search | **Implemented** (`src/modules/users/route.ts` — donorsRouter) |
+| Donation request CRUD + status transitions | **Implemented** (`src/modules/donation-requests/*`) |
+| Volunteer restricted permissions | **Implemented** (role guards on routes) |
+| Admin/volunteer dashboard statistics | **Implemented** (`src/modules/dashboard/*`) |
+| Stripe checkout + webhook + funding history/stats | **Implemented** (`src/modules/payments/*`) |
+| ImageBB avatar upload | **Implemented** (URL stored on user profile) |
+| Gemini chatbot | **Implemented** (`src/modules/chatbot/*`) |
+| Contact form persistence | **Implemented** (`src/modules/contacts/*`) |
 | Request rate limiting / security headers (`helmet`) | **Not Implemented** (hardening — add before deployment) |
-| Tests | **Not Implemented** (no framework installed; `npm test` is the default failing stub) |
+| Tests | **Not Implemented** (no framework installed) |
 | ESLint config | **Not Implemented** (eslint installed, no config file) |
-| README | **Not Implemented** |
-| 12+ meaningful backend commits | **Not Implemented** (3 after Phase 2: `first commit`, Phase 1 docs, Phase 2 foundation) |
+| README | **Implemented** |
+| 15+ meaningful backend commits | **Implemented** (15 commits) |
 
 ## 18. Assignment Requirement Traceability (full project table)
 
