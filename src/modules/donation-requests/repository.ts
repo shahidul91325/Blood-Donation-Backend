@@ -124,6 +124,18 @@ export async function countDonationRequests(): Promise<number> {
   return collection().countDocuments();
 }
 
+export async function countDonationRequestsByStatus(): Promise<Record<string, number>> {
+  const pipeline = [
+    { $group: { _id: "$status", count: { $sum: 1 } } },
+  ];
+  const results = await collection().aggregate<{ _id: string; count: number }>(pipeline).toArray();
+  const counts: Record<string, number> = { pending: 0, inprogress: 0, done: 0, canceled: 0 };
+  for (const r of results) {
+    counts[r._id] = r.count;
+  }
+  return counts;
+}
+
 export async function getRecentRequests(requesterId: string, limit: number): Promise<DonationRequestDocument[]> {
   return collection()
     .find({ requesterId })
