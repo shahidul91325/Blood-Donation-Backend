@@ -31,7 +31,7 @@ donationRequestsRouter.get(
   getAllDonationRequestsController,
 );
 
-donationRequestsRouter.get("/:id", requireAuth, getDonationRequestByIdController);
+donationRequestsRouter.get("/:id", getDonationRequestByIdController);
 donationRequestsRouter.patch("/:id", requireAuth, requireActive, updateDonationRequestController);
 donationRequestsRouter.delete("/:id", requireAuth, requireActive, deleteDonationRequestController);
 donationRequestsRouter.patch("/:id/status", requireAuth, requireActive, updateDonationStatusController);

@@ -1,9 +1,11 @@
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
+import helmet from "helmet";
 import { pingDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
+import { apiRateLimiter, authRateLimiter } from "./middlewares/rate-limit.js";
 import { authRouter } from "./modules/auth/route.js";
 import { chatbotRouter } from "./modules/chatbot/route.js";
 import { contactsRouter } from "./modules/contacts/route.js";
@@ -28,6 +30,7 @@ export function createApp(): Express {
 
   app.disable("x-powered-by");
 
+  app.use(helmet());
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 
   // Stripe webhook needs raw body — register BEFORE JSON parser.
@@ -35,6 +38,10 @@ export function createApp(): Express {
 
   app.use(express.json({ limit: "1mb" }));
   app.use(express.urlencoded({ extended: true, limit: "1mb" }));
+
+  app.use("/api/", apiRateLimiter);
+  app.use("/api/auth/login", authRateLimiter);
+  app.use("/api/auth/register", authRateLimiter);
 
   // ------------------------------------------------------------------
   // Health check (task 10)

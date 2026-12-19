@@ -122,6 +122,10 @@ export async function updateDonationRequestService(
     throw ApiError.forbidden("You can only edit your own donation requests");
   }
 
+  if (doc.status !== "pending") {
+    throw ApiError.conflict("Only pending requests can be edited");
+  }
+
   const fields: Record<string, string> = {};
   if (input.recipientName !== undefined) fields["recipientName"] = input.recipientName;
   if (input.recipientDistrict !== undefined) fields["recipientDistrict"] = input.recipientDistrict;
@@ -146,6 +150,10 @@ export async function deleteDonationRequestService(id: string, user: AuthUser): 
     throw ApiError.forbidden("You can only delete your own donation requests");
   }
 
+  if (doc.status !== "pending") {
+    throw ApiError.conflict("Only pending requests can be deleted");
+  }
+
   await deleteDonationRequest(id);
 }
 
@@ -158,7 +166,7 @@ export async function updateDonationStatusService(
   if (!doc) throw ApiError.notFound("Donation request not found");
 
   if (doc.status !== "inprogress") {
-    throw ApiError.badRequest("Status can only be changed from inprogress to done or canceled");
+    throw ApiError.conflict("Status can only be changed from inprogress to done or canceled");
   }
 
   const isOwner = doc.requesterId === user.id;
@@ -186,7 +194,7 @@ export async function donateService(
 
   const result = await donateToRequest(id, user.id, user.name, user.email);
   if (!result) {
-    throw ApiError.badRequest("This request is no longer available for donation (already claimed or not pending)");
+    throw ApiError.conflict("This request is no longer available for donation (already claimed or not pending)");
   }
   return toResponse(result);
 }
