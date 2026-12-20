@@ -1,5 +1,4 @@
 import type { Request, Response } from "express";
-import { env } from "../config/env.js";
 
 /**
  * Session cookie helpers.
@@ -9,9 +8,13 @@ import { env } from "../config/env.js";
  * `Authorization: Bearer` remains supported for API clients (curl/tests).
  * `requireAuth` accepts either form.
  *
- * SameSite: `lax` in development (frontend :3000 → backend :5000 is the same
- * site), `none` + `Secure` in production so cross-site deployments (e.g.
- * Vercel ↔ Render over HTTPS) still send the cookie.
+ * SameSite=None; Secure is used in all environments so the cookie is sent on
+ * cross-origin requests from the frontend (`localhost:3000` → `localhost:5000`
+ * in dev, Vercel → Render in production). SameSite=Lax would block the cookie
+ * on cross-origin XHR/fetch requests, causing `apiGet("/auth/me")` to return
+ * 401 and the dashboard to redirect to `/login` even after a successful login.
+ * Secure is required by the SameSite=None spec; browsers allow Secure cookies
+ * on localhost over HTTP, and production is HTTPS.
  */
 
 export const AUTH_COOKIE_NAME = "bd_token";
@@ -23,11 +26,9 @@ function buildCookie(value: string, maxAge: number): string {
     "Path=/",
     "HttpOnly",
     `Max-Age=${maxAge}`,
-    env.NODE_ENV === "production" ? "SameSite=None" : "SameSite=Lax",
+    "SameSite=None",
+    "Secure",
   ];
-  if (env.NODE_ENV === "production") {
-    parts.push("Secure");
-  }
   return parts.join("; ");
 }
 
