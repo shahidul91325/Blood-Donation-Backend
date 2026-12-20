@@ -1,4 +1,4 @@
-import { createApp } from "./app.js";
+import app from "./index.js";
 import { closeDatabase, connectDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { logger } from "./utils/logger.js";
@@ -14,7 +14,6 @@ async function bootstrap(): Promise<void> {
   // Fail fast if the environment is invalid (validated at import of env.js).
   await connectDatabase();
 
-  const app = createApp();
   const server = app.listen(env.PORT, () => {
     logger.info("Server started", {
       port: env.PORT,
@@ -64,7 +63,11 @@ async function bootstrap(): Promise<void> {
   });
 }
 
-bootstrap().catch((error) => {
-  logger.error("Server failed to start", describe(error));
-  process.exit(1);
-});
+if (process.env.VERCEL !== "1") {
+  bootstrap().catch((error) => {
+    logger.error("Server failed to start", describe(error));
+    process.exit(1);
+  });
+}
+
+export default app;

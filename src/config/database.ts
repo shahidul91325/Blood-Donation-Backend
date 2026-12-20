@@ -13,21 +13,36 @@ import { logger } from "../utils/logger.js";
 
 let client: MongoClient | null = null;
 let database: Db | null = null;
+let connecting: Promise<Db> | null = null;
 
-export async function connectDatabase(): Promise<Db> {
-  if (database) return database;
+export function connectDatabase(): Promise<Db> {
+  if (database) return Promise.resolve(database);
+  if (connecting) return connecting;
 
-  client = new MongoClient(env.MONGODB_URI, {
-    serverSelectionTimeoutMS: 10_000,
-    maxPoolSize: 10,
-  });
+  connecting = (async () => {
+    try {
+      client = new MongoClient(env.MONGODB_URI, {
+        serverSelectionTimeoutMS: 10_000,
+        maxPoolSize: 10,
+      });
 
-  await client.connect();
-  await client.db(env.DB_NAME).command({ ping: 1 });
+      await client.connect();
+      await client.db(env.DB_NAME).command({ ping: 1 });
 
-  database = client.db(env.DB_NAME);
-  logger.info("MongoDB connected", { database: env.DB_NAME });
-  return database;
+      database = client.db(env.DB_NAME);
+      logger.info("MongoDB connected", { database: env.DB_NAME });
+      return database;
+    } catch (error) {
+      await client?.close().catch(() => undefined);
+      client = null;
+      database = null;
+      throw error;
+    } finally {
+      connecting = null;
+    }
+  })();
+
+  return connecting;
 }
 
 export function getDatabase(): Db {

@@ -30,12 +30,12 @@
 | CORS | `cors` | 2.8.6 | Cross-origin access for the frontend origin |
 | Config | `dotenv` | 18.0.10 | Load `.env` |
 | Dev runner | `tsx` | 4.23.16 | Run TypeScript directly |
-| TypeScript | `typescript` | 7.1.2 | Compiler (**v7** — installed and functional via `npx tsc`) |
+| TypeScript | `typescript` | 5.9.3 | Compiler (**5.9.3**; package.json pins `^5.8.2` to avoid a Vercel/TypeScript resolution issue) |
 | Lint | `eslint` | 10.17.0 | Installed; **no ESLint config file exists yet** |
 
 Type packages installed: `@types/express` 5.x, `@types/cors`, `@types/jsonwebtoken`, `@types/bcryptjs`, `@types/multer`, `@types/node` 26.x.
 
-**Not installed / not used:** Mongoose, SSLCommerz SDK (must never be added), any test framework, any job scheduler, `helmet`, `express-rate-limit`, `cookie-parser`, `dotenv/config` alternatives.
+**Not installed / not used:** Mongoose, SSLCommerz SDK (must never be added), any test framework, any job scheduler, `cookie-parser`, `dotenv/config` alternatives.
 
 ## 3. Actual Directory Structure
 
@@ -60,7 +60,7 @@ blood-donation-backend/
 │   │   ├── response.ts      # sendSuccess / sendError / PaginationMeta
 │   │   ├── api-error.ts     # ApiError + badRequest/unauthorized/forbidden/notFound
 │   │   └── logger.ts        # structured JSON logger with sensitive-key redaction
-│   ├── app.ts               # createApp(): CORS → parsers → /api/health → 404 → error handler
+│   ├── index.ts              # default-exports the Express app (Vercel entry); createApp() builds CORS → parsers → routes → 404 → error handler
 │   └── server.ts            # bootstrap: db connect → listen → graceful shutdown + process handlers
 └── dist/                  # build output (gitignored)
 ```
@@ -69,7 +69,7 @@ blood-donation-backend/
 
 ## 4. Modular Architecture (foundation built in Phase 2 — feature modules pending)
 
-All backend feature code **must** follow this feature-based modular layout. Phase 2 built only the shared foundation layers (`config/`, `middlewares/`, `utils/`, `app.ts`, `server.ts`); every `modules/*` entry below is still unwritten:
+All backend feature code **must** follow this feature-based modular layout. Phase 2 built only the shared foundation layers (`config/`, `middlewares/`, `utils/`, `index.ts`, `server.ts`); every `modules/*` entry below is still unwritten:
 
 ```
 backend/
@@ -86,7 +86,7 @@ backend/
 │   ├── utils/                  # response helpers, api error class, pagination
 │   ├── types/                  # shared TypeScript types/interfaces
 │   ├── constants/              # roles, statuses, blood groups, messages
-│   ├── app.ts                  # express app: cors, json, routes, error handler
+│   ├── index.ts                 # default-exports the Express app: cors, json, routes, error handler
 │   └── server.ts               # env load + db connect + listen
 ├── .env.example
 ├── package.json
@@ -151,7 +151,7 @@ This is the **target principle**, not permission to create empty duplicate files
 
 | Method | Path | Access | Response | File |
 |---|---|---|---|---|
-| GET | `/api/health` | public | `200` `{ success:true, data:{ status:"ok", database:"connected", uptimeSeconds, timestamp } }`; `503` `{ success:false, message:"Database unavailable" }` when the DB ping fails | `src/app.ts` |
+| GET | `/api/health` | public | `200` `{ success:true, data:{ status:"ok", database:"connected", uptimeSeconds, timestamp } }`; `503` `{ success:false, message:"Database unavailable" }` when the DB ping fails | `src/index.ts` |
 
 Everything else is **Not Implemented** — no auth, users, donors, donation-requests, payments, chatbot, or contact endpoints exist. Any other endpoint list in this document is a plan (§23), not fact.
 
@@ -263,7 +263,7 @@ Not yet deployable — there is no server to run. When deploying, the production
 | TypeScript configuration | **Implemented** (`rootDir`/`outDir`/`include`/`types=[node]`; `type-check` passes) |
 | Package scripts (`dev`/`build`/`start`/`type-check`) | **Implemented** |
 | Reusable MongoDB connection | **Implemented** (`src/config/database.ts`; ping verified) |
-| Express app + server entry points | **Implemented** (`src/app.ts`, `src/server.ts`) |
+| Express app + server entry points | **Implemented** (`src/index.ts`, `src/server.ts`) |
 | CORS for the real frontend origin | **Implemented** (`origin: FRONTEND_URL`, credentials on; preflight verified 204) |
 | JSON + URL-encoded parsing (1 mb limit) | **Implemented** |
 | Centralised error handling (ApiError / ZodError / parser / unknown) | **Implemented** (`src/middlewares/error-handler.ts`) |
@@ -285,7 +285,7 @@ Not yet deployable — there is no server to run. When deploying, the production
 | ImageBB avatar upload | **Implemented** (URL stored on user profile) |
 | Gemini chatbot | **Implemented** (`src/modules/chatbot/*`) |
 | Contact form persistence | **Implemented** (`src/modules/contacts/*`) |
-| Request rate limiting / security headers (`helmet`) | **Not Implemented** (hardening — add before deployment) |
+| Request rate limiting / security headers (`express-rate-limit`, `lusca`) | **Implemented** (login/API limiters; `lusca` headers) |
 | Tests | **Not Implemented** (no framework installed) |
 | ESLint config | **Not Implemented** (eslint installed, no config file) |
 | README | **Implemented** |
@@ -334,7 +334,7 @@ Source: the Blood Donation Application assignment text supplied with this task. 
 4. **`JWT_SECRET` is empty** in the local `.env` — required (and validated) once Phase 3 auth lands.
 5. **No ESLint config** despite `eslint` being installed (no `lint` script either — see §15).
 6. **No README** for this repository.
-7. **Security hardening still missing:** rate limiting on login, security headers (`helmet`), access logging, and request-size tuning beyond the 1 mb body cap. Health check, CORS, and the central error handler are done.
+7. **Security hardening gaps remaining:** access logging and request-size tuning beyond the 1 mb body cap. Login/API rate limiting and `lusca` security headers are implemented.
 8. **No tests and no test framework installed.**
 9. **Assignment delivery items pending:** production deployment, live URL, no CORS/404/504 in production, admin credentials for submission, README.
 
@@ -371,7 +371,7 @@ When feature modules arrive, add: unauthenticated request to a protected route �
 
 ## 22. Phase 1 Audit Findings (2026-12-18)
 
-> **Phase 2 updates to this snapshot:** resolved — "no runnable scripts", "tsconfig include/rootDir/outDir/types", "SSLCommerz variables in `.env.example`/`.env`", "no source code" (foundation now exists, see §17/§25), "no health check / error handler / CORS". Still open — no ESLint config, no tests, no rate limiting/`helmet`, no webhook verification.
+> **Phase 2 updates to this snapshot:** resolved — "no runnable scripts", "tsconfig include/rootDir/outDir/types", "SSLCommerz variables in `.env.example`/`.env`", "no source code" (foundation now exists, see §17/§25), "no health check / error handler / CORS", "no rate limiting/helmet" (rate limiting and `lusca` headers added later). Still open — no ESLint config, no tests, no webhook verification.
 
 ### 22.1 Existing functionality (verified working)
 - Nothing runnable: no server, no scripts, no source. What exists and is correct: installed dependencies consistent with `package.json`, strict `tsconfig.json`, `.gitignore` that excludes `.env`, `.env.example` template.
@@ -389,10 +389,10 @@ No endpoint exists on either side (frontend has zero API calls), so there is **n
 
 ### 22.4 Missing security controls (backend scope)
 - No authentication/authorization at all (no JWT verification, no role guard, no block-status guard) — the single biggest gap; assignment requires backend enforcement.
-- No CORS configuration (`cors` installed, unused) → guaranteed production CORS failure until `FRONTEND_URL` is applied in `app.ts`.
+- No CORS configuration (`cors` installed, unused) → guaranteed production CORS failure until `FRONTEND_URL` is applied in `index.ts`.
 - No input validation (Zod installed, unused) and no request size limits (`express.json`/`multer` limits undefined).
 - No centralized error handler → future risk of leaking stack traces/internal errors.
-- No rate limiting on login (brute-force risk) and no security headers (no `helmet` installed).
+- Rate limiting (login/API) and `lusca` security headers are implemented; access logging and request-size tuning beyond the 1 mb cap remain.
 - No Stripe webhook signature verification (no webhook exists yet); no idempotency keys on payments.
 - No health endpoint, no graceful shutdown, no request logging strategy.
 - Secrets handling is correct today (`.env` gitignored and untracked) but must stay that way; SSLCommerz vars must be purged from templates.
@@ -440,7 +440,7 @@ Order is deliberate; do not start a phase before the previous one is verified (c
 | Phase | Scope | Key outputs |
 |---|---|---|
 | **1** | Audit & architecture documentation (this phase) | Both AGENTS.md updated, traceability table, API contract, roadmap — **done** |
-| **2** | Backend foundation | `src/` modular skeleton, config + env validation, Mongo connection, `app.ts`/`server.ts`, CORS, central error handler, Zod helper, `/api/health`, npm scripts, ESLint config, `.env.example` → Stripe vars — **done (Phase 2, minus ESLint config which needs new dependencies)** |
+| **2** | Backend foundation | `src/` modular skeleton, config + env validation, Mongo connection, `index.ts`/`server.ts`, CORS, central error handler, Zod helper, `/api/health`, npm scripts, ESLint config, `.env.example` → Stripe vars — **done (Phase 2, minus ESLint config which needs new dependencies)** |
 | **3** | Auth & users | Better Auth + JWT, register/login/me, roles/status, block guard, profile update (email immutable), admin bootstrap via DB |
 | **4** | Frontend foundation | Design system, theme toggle, API client + shared types, auth-aware navbar, dashboard sidebar, register/login, reload-safe private routes |
 | **5** | Donation requests | Module (CRUD, status transitions, volunteer rules, pagination/filter) + donor dashboard + public list/details + donate modal |
@@ -462,19 +462,20 @@ Order is deliberate; do not start a phase before the previous one is verified (c
 | Scripts: `dev` / `build` / `start` / `type-check` | `package.json` |
 | Zod env validation, fail-fast, values never printed | `src/config/env.ts` |
 | Reusable MongoDB connection (connect / get / ping / close) | `src/config/database.ts` |
-| Express app factory: CORS → JSON + urlencoded (1 mb) → routes → 404 → error handler | `src/app.ts` |
+| Express app factory, default-exported for Vercel: CORS → JSON + urlencoded (1 mb) → DB-free `/`/favicons → `/api` health → DB bootstrap → routes → 404 → error handler | `src/index.ts` |
 | Server bootstrap + graceful shutdown (SIGINT/SIGTERM, 10 s force-exit guard) + unhandled rejection/exception handlers | `src/server.ts` |
 | Central error handler (ApiError, ZodError → 400 field errors, body-parser → 400, unknown → generic 500) | `src/middlewares/error-handler.ts` |
 | 404 handler | `src/middlewares/not-found.ts` |
 | Response envelope (`sendSuccess` / `sendError` / `PaginationMeta`) | `src/utils/response.ts` |
 | `ApiError` + factories | `src/utils/api-error.ts` |
 | Structured JSON logger with sensitive-key redaction | `src/utils/logger.ts` |
-| `GET /api/health` (200 + DB ping, 503 when DB down) | `src/app.ts` |
+| `GET /api/health` (200 + DB ping, 503 when DB down) | `src/index.ts` |
+| Vercel serverless entry (default export), DB-free `/`/favicon routes, cached per-instance Mongo bootstrap | `src/index.ts`, `src/config/database.ts` |
 | `.env.example`: SSLCommerz removed, Stripe added; local `.env` updated the same way (never committed) | `.env.example`, `.env` |
 
 **Verification results:** `type-check` ✅ · `build` ✅ · `dev` ✅ · health `200 {"database":"connected"}` ✅ · 404 envelope ✅ · invalid JSON `400` ✅ · CORS preflight `204` with correct origin/credentials ✅ · graceful `SIGTERM` shutdown ✅ (dev + production) · env fail-fast exit 1 with key names only ✅ · direct Mongo ping 905 ms ✅.
 
-**Deliberately NOT done (no business features):** no modules, routes for business entities, validations for entities, types/constants folders, ESLint config (needs new deps), tests (needs framework), rate limiting/helmet.
+**Deliberately NOT done (no business features):** no modules, routes for business entities, validations for entities, types/constants folders, ESLint config (needs new deps), tests (needs framework), access logging. Rate limiting and `lusca` security headers are implemented.
 
 **Commit:** `chore: configure backend modular foundation` (see `git log`).
 

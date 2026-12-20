@@ -1,7 +1,7 @@
 import cors from "cors";
-import express, { type Express, type Request, type Response } from "express";
+import express, { type Express, type NextFunction, type Request, type Response } from "express";
 import lusca from "lusca";
-import { pingDatabase } from "./config/database.js";
+import { connectDatabase, pingDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middlewares/error-handler.js";
 import { notFoundHandler } from "./middlewares/not-found.js";
@@ -14,6 +14,7 @@ import { donationRequestsRouter } from "./modules/donation-requests/route.js";
 import { paymentsRouter } from "./modules/payments/route.js";
 import { usersRouter, donorsRouter } from "./modules/users/route.js";
 import { sendError, sendSuccess } from "./utils/response.js";
+import { logger } from "./utils/logger.js";
 
 /**
  * Express application factory.
@@ -22,9 +23,11 @@ import { sendError, sendSuccess } from "./utils/response.js";
  *   1. Security headers (lusca)
  *   2. CORS (must run before parsing so preflights never 404)
  *   3. body parsing (JSON + url-encoded, size limited)
- *   4. feature module routes (auth, users, … registered here per phase)
- *   5. 404 handler
- *   6. central error handler (always last)
+ *   4. DB-free root/favicon routes
+ *   5. /api database bootstrap (cached per instance)
+ *   6. feature module routes (auth, users, … registered here per phase)
+ *   7. 404 handler
+ *   8. central error handler (always last)
  */
 export function createApp(): Express {
   const app = express();
@@ -59,6 +62,43 @@ export function createApp(): Express {
   app.use("/api/", apiRateLimiter);
   app.use("/api/auth/login", authRateLimiter);
   app.use("/api/auth/register", authRateLimiter);
+
+  // ------------------------------------------------------------------
+  // Lightweight root/favicon routes (no database dependency)
+  // ------------------------------------------------------------------
+  app.get("/", (_req: Request, res: Response) => {
+    sendSuccess(res, {
+      status: "ok",
+      service: "blood-donation-backend",
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString(),
+    });
+  });
+
+  app.get("/favicon.ico", (_req: Request, res: Response) => {
+    res.status(204).end();
+  });
+
+  app.get("/favicon.png", (_req: Request, res: Response) => {
+    res.status(204).end();
+  });
+
+  // ------------------------------------------------------------------
+  // Serverless-safe database bootstrap (cached per instance)
+  // ------------------------------------------------------------------
+  app.use("/api", async (req: Request, res: Response, next: NextFunction) => {
+    try {
+      await connectDatabase();
+      next();
+    } catch (error) {
+      logger.error("database connection failed", {
+        method: req.method,
+        path: req.originalUrl,
+        error: error instanceof Error ? error.message : String(error),
+      });
+      sendError(res, "Database unavailable", 503);
+    }
+  });
 
   // ------------------------------------------------------------------
   // Health check (task 10)
@@ -97,3 +137,7 @@ export function createApp(): Express {
 
   return app;
 }
+
+export const app = createApp();
+
+export default app;
