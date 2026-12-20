@@ -1,6 +1,6 @@
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
-import { default as helmet } from "helmet";
+import helmet from "helmet";
 import { pingDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middlewares/error-handler.js";
