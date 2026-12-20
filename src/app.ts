@@ -1,6 +1,6 @@
 import cors from "cors";
 import express, { type Express, type Request, type Response } from "express";
-import helmet from "helmet";
+import lusca from "lusca";
 import { pingDatabase } from "./config/database.js";
 import { env } from "./config/env.js";
 import { errorHandler } from "./middlewares/error-handler.js";
@@ -19,18 +19,35 @@ import { sendError, sendSuccess } from "./utils/response.js";
  * Express application factory.
  *
  * Middleware order matters:
- *   1. CORS (must run before parsing so preflights never 404)
- *   2. body parsing (JSON + url-encoded, size limited)
- *   3. feature module routes (auth, users, … registered here per phase)
- *   4. 404 handler
- *   5. central error handler (always last)
+ *   1. Security headers (lusca)
+ *   2. CORS (must run before parsing so preflights never 404)
+ *   3. body parsing (JSON + url-encoded, size limited)
+ *   4. feature module routes (auth, users, … registered here per phase)
+ *   5. 404 handler
+ *   6. central error handler (always last)
  */
 export function createApp(): Express {
   const app = express();
 
   app.disable("x-powered-by");
 
-  app.use(helmet());
+  app.use(
+    lusca({
+      csrf: false,
+      xframe: "SAMEORIGIN",
+      hsts: { maxAge: 31536000, includeSubDomains: true },
+      nosniff: true,
+      referrerPolicy: "strict-origin-when-cross-origin",
+      csp: {
+        policy: {
+          "default-src": "'self'",
+          "base-uri": "'self'",
+          "object-src": "'none'",
+          "frame-ancestors": "'none'",
+        },
+      },
+    }),
+  );
   app.use(cors({ origin: env.FRONTEND_URL, credentials: true }));
 
   // Stripe webhook needs raw body — register BEFORE JSON parser.
